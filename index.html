@@ -10,30 +10,33 @@
             font-family: 'Inter', 'Noto Sans TC', sans-serif;
             touch-action: manipulation;
         }
+        /* --- 🎨 可修改區域：賓果格子外觀 --- */
         .grid-cell {
-            aspect-ratio: 1 / 1;
+            aspect-ratio: 1 / 1; /* 維持正方形 */
             background-color: #fff;
-            border: 2px solid #9ca3af;
-            border-radius: 12px;
+            border: 2px solid #9ca3af; /* 格子邊框顏色 */
+            border-radius: 12px; /* 格子圓角 */
             cursor: pointer;
             transition: all 0.2s ease;
             position: relative;
             overflow: hidden;
         }
+        /* --- 🎨 可修改區域結束 --- */
+
         .grid-cell.highlight {
-            box-shadow: 0 0 20px 8px #facc15; /* Yellow glow */
+            box-shadow: 0 0 20px 8px #facc15; /* 可作答提示光暈 */
             border-color: #facc15;
             transform: scale(1.05);
         }
         .grid-cell.permanent {
-            background-color: #dbeafe;
-            border-color: #3b82f6;
+            background-color: #dbeafe; /* 已填答格子背景色 */
+            border-color: #3b82f6; /* 已填答格子邊框色 */
             cursor: not-allowed;
             pointer-events: none;
         }
         .grid-cell.completed-line {
             animation: line-win-animation 1s ease-in-out;
-            background-color: #a7f3d0; /* a light green */
+            background-color: #a7f3d0; /* 連線成功格子背景色 */
             border-color: #10b981;
         }
         @keyframes line-win-animation {
@@ -101,7 +104,6 @@
             font-weight: bold;
             color: #3b82f6;
         }
-        /* ===== 新增：同步分數時的動畫 ===== */
         @keyframes new-fraction-glow {
             0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
             70% { box-shadow: 0 0 0 15px rgba(59, 130, 246, 0); }
@@ -168,16 +170,16 @@
     <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
 
     <script>
-        // ===== 步驟三：貼上您的 Firebase 設定 =====
-        // !!! 非常重要：請將下面的 firebaseConfig 物件換成您自己在步驟一複製的金鑰 !!!
-        // !!! 這裡的設定必須和 teacher.html 的完全一樣 !!!
+        // ===== Firebase 設定 (已修正) =====
         const firebaseConfig = {
           apiKey: "AIzaSyCS-PnLcCou_7-PHWu0i-iQLuZz5dh-Rps",
-  authDomain: "fraction-bingo-game.firebaseapp.com",
-  projectId: "fraction-bingo-game",
-  storageBucket: "fraction-bingo-game.firebasestorage.app",
-  messagingSenderId: "542920141931",
-  appId: "1:542920141931:web:999d100aafa817a6ff152e"
+          authDomain: "fraction-bingo-game.firebaseapp.com",
+          projectId: "fraction-bingo-game",
+          // --- ✨ 已為您加入正確的 databaseURL ---
+          databaseURL: "https://fraction-bingo-game-default-rtdb.asia-southeast1.firebasedatabase.app",
+          storageBucket: "fraction-bingo-game.firebasestorage.app",
+          messagingSenderId: "542920141931",
+          appId: "1:542920141931:web:999d100aafa817a6ff152e"
         };
         // ==========================================
 
@@ -185,12 +187,11 @@
         firebase.initializeApp(firebaseConfig);
         const database = firebase.database();
 
-        // --- DOM Elements ---
+        // --- DOM 元素 ---
         const gridEl = document.getElementById('bingo-grid');
-        const targetFractionDisplay = document.getElementById('target-fraction-display'); // 修改後的顯示區
-        const receiveSound = document.getElementById('receive-sound'); // 音效元素
+        const targetFractionDisplay = document.getElementById('target-fraction-display');
+        const receiveSound = document.getElementById('receive-sound');
         
-        // Modal elements... (與之前相同)
         const pickerModal = document.getElementById('fraction-picker-modal');
         const pickerTitle = document.getElementById('picker-title');
         const numSelector = document.getElementById('numerator-selector');
@@ -204,13 +205,13 @@
         const coloringCancelBtn = document.getElementById('coloring-cancel');
         const winModal = document.getElementById('win-modal');
 
-        // --- Game State ---
-        let targetFraction = null; // { num, den } - 現在由 Firebase 更新
+        // --- 遊戲狀態 ---
+        let targetFraction = null; 
         let currentPickerCallback = null;
-        let currentColoringCell = null; // { row, col }
+        let currentColoringCell = null;
         const gridSize = 5;
 
-        // --- Grid Generation Logic (與之前相同) ---
+        // --- 格子生成邏輯 ---
         function shuffleArray(array) {
             for (let i = array.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
@@ -241,7 +242,7 @@
             den: 0
         })));
 
-        // --- Utility & Modal Logic (與之前相同) ---
+        // --- 工具與互動視窗邏輯 ---
         function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
         function createPieSVG(numerator, denominator, isInteractive = false) {
             const svgNS = "http://www.w3.org/2000/svg";
@@ -352,7 +353,7 @@
         coloringCancelBtn.onclick = closeColoringModal;
 
 
-        // --- Game Logic ---
+        // --- 遊戲核心邏輯 ---
         function initializeGrid() {
             gridEl.innerHTML = '';
             for (let r = 0; r < gridSize; r++) {
@@ -375,8 +376,6 @@
                 }
             }
         }
-        
-        // handleTargetFractionInput 函式已不再需要，由 Firebase 取代
         
         function handleFreeSpaceClick(row, col) {
             if (!targetFraction) {
@@ -419,7 +418,6 @@
             cellEl.appendChild(label);
             cellEl.classList.add('permanent');
             
-            // 重置，等待下一輪
             targetFraction = null;
             targetFractionDisplay.innerHTML = '✅ 已完成！等待老師...';
             targetFractionDisplay.classList.remove('new-fraction-animation');
@@ -436,6 +434,12 @@
                 for (let c = 0; c < gridSize; c++) {
                     if (gridState[r][c].isSet) continue;
                     const cellDen = gridConfig[r][c];
+                    // 將中間的 FREE 格也標示起來
+                    if (cellDen === 'FREE') {
+                        const cellEl = document.querySelector(`[data-row='${r}'][data-col='${c}']`);
+                        cellEl.classList.add('highlight');
+                        continue;
+                    }
                     if (typeof cellDen !== 'number') continue;
                     if ( (targetSimpleNum * cellDen) % targetSimpleDen === 0 ) {
                         const cellEl = document.querySelector(`[data-row='${r}'][data-col='${c}']`);
@@ -451,23 +455,28 @@
 
         function checkWinCondition() {
             let lines = 0;
+            // 檢查行
             for (let i = 0; i < gridSize; i++) {
                 if (Array.from({length: gridSize}, (_, j) => gridState[i][j].isSet).every(Boolean)) lines++;
             }
+            // 檢查列
             for (let i = 0; i < gridSize; i++) {
                 if (Array.from({length: gridSize}, (_, j) => gridState[j][i].isSet).every(Boolean)) lines++;
             }
+            // 檢查對角線
             if (Array.from({length: gridSize}, (_, i) => gridState[i][i].isSet).every(Boolean)) lines++;
             if (Array.from({length: gridSize}, (_, i) => gridState[i][gridSize - 1 - i].isSet).every(Boolean)) lines++;
+            
+            // 賓果條件：大於等於2條線
             if (lines >= 2) {
                 winModal.style.display = 'flex';
             }
         }
 
-        // --- Event Listeners & Initialization ---
+        // --- 事件監聽與初始化 ---
         initializeGrid();
 
-        // ===== 新增：設定 Firebase 資料監聽 =====
+        // 監聽 Firebase 資料
         const fractionRef = database.ref('game/fraction');
         fractionRef.on('value', (snapshot) => {
             const data = snapshot.val();
@@ -475,24 +484,19 @@
                 console.log("接收到新分數:", data);
                 targetFraction = { num: data.num, den: data.den };
 
-                // 更新畫面顯示
                 const display = document.createElement('div');
                 display.className = 'fraction-input-display';
                 display.innerHTML = `<span>${data.num}</span><span class="denominator">${data.den}</span>`;
                 targetFractionDisplay.innerHTML = '';
                 targetFractionDisplay.appendChild(display);
                 
-                // 播放提示音效與動畫
                 receiveSound.currentTime = 0;
                 receiveSound.play();
                 targetFractionDisplay.classList.add('new-fraction-animation');
-                // 動畫結束後移除 class，以便下次觸發
                 targetFractionDisplay.addEventListener('animationend', () => {
                     targetFractionDisplay.classList.remove('new-fraction-animation');
                 }, { once: true });
 
-
-                // 標示可填寫的格子
                 highlightPossibleCells();
             }
         });
