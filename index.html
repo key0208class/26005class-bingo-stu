@@ -116,9 +116,28 @@
 </head>
 <body class="bg-gray-100 flex flex-col items-center justify-center min-h-screen p-2 md:p-4">
 
-    <div class="w-full max-w-2xl mx-auto">
+    <div id="room-entry-container" class="w-full max-w-md mx-auto bg-white rounded-2xl shadow-lg p-8 text-center">
+        <h1 class="text-3xl font-bold text-blue-600 mb-6">分數賓果 - 進入教室</h1>
+        <div class="space-y-4">
+            <div>
+                <label for="room-id-input" class="block text-left font-semibold text-gray-700 mb-1">教室代碼</label>
+                <input type="text" id="room-id-input" placeholder="請問老師教室代碼" class="w-full px-4 py-3 border border-gray-300 rounded-lg text-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+            </div>
+            <div>
+                <label for="student-name-input" class="block text-left font-semibold text-gray-700 mb-1">姓名或座號</label>
+                <input type="text" id="student-name-input" placeholder="請輸入你的姓名或座號" class="w-full px-4 py-3 border border-gray-300 rounded-lg text-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+            </div>
+        </div>
+        <button id="join-game-btn" class="w-full mt-6 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-lg text-xl transition-transform transform active:scale-95 shadow-md">
+            ✅ 進入遊戲
+        </button>
+    </div>
+    <div id="main-game-content" class="w-full max-w-2xl mx-auto" style="display: none;">
         <div class="mb-4 p-4 bg-white rounded-xl shadow-md flex flex-col items-center">
-            <h2 class="text-xl font-bold mb-2">老師擲出的分數</h2>
+            <div class="w-full flex justify-between items-center mb-2">
+                <h2 class="text-xl font-bold">老師擲出的分數</h2>
+                <div id="student-info-display" class="text-sm text-gray-500 font-semibold"></div>
+            </div>
             <div id="target-fraction-display" class="w-48 h-24 bg-gray-200 rounded-lg flex items-center justify-center text-gray-500 text-lg font-semibold">
                 ⏳ 等待老師...
             </div>
@@ -188,6 +207,14 @@
         const database = firebase.database();
 
         // --- DOM 元素 ---
+        // v4.0.0: 新增入口畫面相關元素
+        const roomEntryContainer = document.getElementById('room-entry-container');
+        const mainGameContent = document.getElementById('main-game-content');
+        const roomIdInput = document.getElementById('room-id-input');
+        const studentNameInput = document.getElementById('student-name-input');
+        const joinGameBtn = document.getElementById('join-game-btn');
+        const studentInfoDisplay = document.getElementById('student-info-display');
+
         const gridEl = document.getElementById('bingo-grid');
         const targetFractionDisplay = document.getElementById('target-fraction-display');
         const receiveSound = document.getElementById('receive-sound');
@@ -206,12 +233,16 @@
         const winModal = document.getElementById('win-modal');
 
         // --- 遊戲狀態 ---
+        // v4.0.0: 新增教室與學生資訊
+        let classRoomId = null;
+        let studentName = null;
+
         let targetFraction = null; 
         let currentPickerCallback = null;
         let currentColoringCell = null;
         const gridSize = 5;
 
-        // --- 格子生成邏輯 ---
+        // --- 格子生成邏輯 --- (此區塊函式不變)
         function shuffleArray(array) {
             for (let i = array.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
@@ -242,7 +273,7 @@
             den: 0
         })));
 
-        // --- 工具與互動視窗邏輯 ---
+        // --- 工具與互動視窗邏輯 --- (此區塊函式不變)
         function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
         function createPieSVG(numerator, denominator, isInteractive = false) {
             const svgNS = "http://www.w3.org/2000/svg";
@@ -353,7 +384,7 @@
         coloringCancelBtn.onclick = closeColoringModal;
 
 
-        // --- 遊戲核心邏輯 ---
+        // --- 遊戲核心邏輯 --- (此區塊函式不變)
         function initializeGrid() {
             gridEl.innerHTML = '';
             for (let r = 0; r < gridSize; r++) {
@@ -434,7 +465,6 @@
                 for (let c = 0; c < gridSize; c++) {
                     if (gridState[r][c].isSet) continue;
                     const cellDen = gridConfig[r][c];
-                    // 將中間的 FREE 格也標示起來
                     if (cellDen === 'FREE') {
                         const cellEl = document.querySelector(`[data-row='${r}'][data-col='${c}']`);
                         cellEl.classList.add('highlight');
@@ -455,50 +485,81 @@
 
         function checkWinCondition() {
             let lines = 0;
-            // 檢查行
             for (let i = 0; i < gridSize; i++) {
                 if (Array.from({length: gridSize}, (_, j) => gridState[i][j].isSet).every(Boolean)) lines++;
             }
-            // 檢查列
             for (let i = 0; i < gridSize; i++) {
                 if (Array.from({length: gridSize}, (_, j) => gridState[j][i].isSet).every(Boolean)) lines++;
             }
-            // 檢查對角線
             if (Array.from({length: gridSize}, (_, i) => gridState[i][i].isSet).every(Boolean)) lines++;
             if (Array.from({length: gridSize}, (_, i) => gridState[i][gridSize - 1 - i].isSet).every(Boolean)) lines++;
             
-            // 賓果條件：大於等於2條線
             if (lines >= 2) {
                 winModal.style.display = 'flex';
             }
         }
 
         // --- 事件監聽與初始化 ---
-        initializeGrid();
-
-        // 監聽 Firebase 資料
-        const fractionRef = database.ref('game/fraction');
-        fractionRef.on('value', (snapshot) => {
-            const data = snapshot.val();
-            if (data) {
-                console.log("接收到新分數:", data);
-                targetFraction = { num: data.num, den: data.den };
-
-                const display = document.createElement('div');
-                display.className = 'fraction-input-display';
-                display.innerHTML = `<span>${data.num}</span><span class="denominator">${data.den}</span>`;
-                targetFractionDisplay.innerHTML = '';
-                targetFractionDisplay.appendChild(display);
-                
-                receiveSound.currentTime = 0;
-                receiveSound.play();
-                targetFractionDisplay.classList.add('new-fraction-animation');
-                targetFractionDisplay.addEventListener('animationend', () => {
-                    targetFractionDisplay.classList.remove('new-fraction-animation');
-                }, { once: true });
-
-                highlightPossibleCells();
+        
+        // v4.0.0: Firebase 監聽器初始化函式
+        // 我們把監聽器包裝成一個函式，這樣才能在學生輸入教室代碼後才啟動
+        function initializeFirebaseListener() {
+            if (!classRoomId) {
+                console.error("教室代碼未設定，無法啟動監聽器！");
+                return;
             }
+            
+            // 核心修改：監聽特定教室的路徑
+            const fractionPath = `classrooms/${classRoomId}/fraction`;
+            const fractionRef = database.ref(fractionPath);
+
+            fractionRef.on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (data) {
+                    console.log("接收到新分數:", data);
+                    targetFraction = { num: data.num, den: data.den };
+
+                    const display = document.createElement('div');
+                    display.className = 'fraction-input-display';
+                    display.innerHTML = `<span>${data.num}</span><span class="denominator">${data.den}</span>`;
+                    targetFractionDisplay.innerHTML = '';
+                    targetFractionDisplay.appendChild(display);
+                    
+                    receiveSound.currentTime = 0;
+                    receiveSound.play();
+                    targetFractionDisplay.classList.add('new-fraction-animation');
+                    targetFractionDisplay.addEventListener('animationend', () => {
+                        targetFractionDisplay.classList.remove('new-fraction-animation');
+                    }, { once: true });
+
+                    highlightPossibleCells();
+                }
+            });
+        }
+
+        // v4.0.0: 進入遊戲按鈕的事件監聽
+        joinGameBtn.addEventListener('click', () => {
+            const roomId = roomIdInput.value.trim();
+            const sName = studentNameInput.value.trim();
+
+            if (!roomId || !sName) {
+                alert('請務必輸入教室代碼和你的姓名/座號！');
+                return;
+            }
+
+            classRoomId = roomId;
+            studentName = sName;
+
+            // 更新畫面
+            studentInfoDisplay.textContent = `教室: ${classRoomId} / ${studentName}`;
+            roomEntryContainer.style.display = 'none';
+            mainGameContent.style.display = 'block';
+
+            // 初始化賓果盤
+            initializeGrid();
+
+            // ✨ 啟動對該教室的 Firebase 監聽！
+            initializeFirebaseListener();
         });
     </script>
 </body>
