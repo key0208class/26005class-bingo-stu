@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>分數賓果 v5.0.0 - 學生端</title>
+    <title>分數賓果 v6.0.0 - 學生端</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body {
@@ -230,12 +230,12 @@
         // --- 遊戲狀態 ---
         let classRoomId = null;
         let studentName = null;
-        // v5.0.0: 用於 Firebase Key 的淨化版姓名
         let studentFirebaseKey = null;
         let targetFraction = null; 
         let currentPickerCallback = null;
         let currentColoringCell = null;
         const gridSize = 5;
+        let hintsEnabled = true;
 
         // --- 格子生成邏輯 ---
         function shuffleArray(array) {
@@ -448,7 +448,6 @@
             targetFractionDisplay.classList.remove('new-fraction-animation');
             clearHighlights();
 
-            // v5.0.0: 作答完畢，更新狀態為「準備完成」，等待下一題
             updateStatus('準備完成');
             checkWinCondition();
         }
@@ -468,6 +467,11 @@
                         continue;
                     }
                     if (typeof cellDen !== 'number') continue;
+                    if (targetSimpleNum === 1 && targetSimpleDen === 1) {
+                         const cellEl = document.querySelector(`[data-row='${r}'][data-col='${c}']`);
+                         cellEl.classList.add('highlight');
+                         continue;
+                    }
                     if ( (targetSimpleNum * cellDen) % targetSimpleDen === 0 ) {
                         const cellEl = document.querySelector(`[data-row='${r}'][data-col='${c}']`);
                         cellEl.classList.add('highlight');
@@ -482,52 +486,92 @@
 
         function checkWinCondition() {
             let lines = 0;
+            // v7.0.0 BUG修復：移除會導致中間格無法點擊的錯誤程式碼。
+            // 該程式碼會強制將中間格設為 isSet=true，導致 handleFreeSpaceClick 失效。
+
+            // 檢查橫排
             for (let i = 0; i < gridSize; i++) {
-                if (Array.from({length: gridSize}, (_, j) => gridState[i][j].isSet).every(Boolean)) lines++;
+                if (gridState[i].every(cell => cell.isSet)) lines++;
             }
+            // 檢查直排
             for (let i = 0; i < gridSize; i++) {
-                if (Array.from({length: gridSize}, (_, j) => gridState[j][i].isSet).every(Boolean)) lines++;
+                if (gridState.every(row => row[i].isSet)) lines++;
             }
-            if (Array.from({length: gridSize}, (_, i) => gridState[i][i].isSet).every(Boolean)) lines++;
-            if (Array.from({length: gridSize}, (_, i) => gridState[i][gridSize - 1 - i].isSet).every(Boolean)) lines++;
+            // 檢查對角線
+            if (gridState.every((row, idx) => row[idx].isSet)) lines++;
+            if (gridState.every((row, idx) => row[gridSize - 1 - idx].isSet)) lines++;
             
             if (lines >= 2) {
-                // v5.0.0: 達成賓果，更新狀態為「賓果」
                 updateStatus('賓果');
                 winModal.style.display = 'flex';
             }
         }
         
-        // ===== v5.0.0: 新增與修改的函式 =====
-
-        // v5.0.0: 更新學生狀態到 Firebase
         function updateStatus(newStatus) {
             if (!classRoomId || !studentFirebaseKey || !studentName) return;
             const studentPath = `classrooms/${classRoomId}/students/${studentFirebaseKey}`;
             database.ref(studentPath).set({
-                name: studentName, // 儲存原始姓名以供老師端顯示
+                name: studentName, 
                 status: newStatus
             });
         }
+        
+        function checkForValidMoves() {
+            if (!targetFraction) return false;
 
-        // v5.0.0: Firebase 監聽器
-        function initializeFirebaseListener() {
-            if (!classRoomId) {
-                console.error("教室代碼未設定，無法啟動監聽器！");
-                return;
+            const targetSimpleNum = targetFraction.num / gcd(targetFraction.num, targetFraction.den);
+            const targetSimpleDen = targetFraction.den / gcd(targetFraction.num, targetFraction.den);
+
+            if (targetSimpleNum === 1 && targetSimpleDen === 1) {
+                return true;
             }
-            const fractionPath = `classrooms/${classRoomId}/fraction`;
-            const fractionRef = database.ref(fractionPath);
 
-            fractionRef.on('value', (snapshot) => {
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    if (gridState[r][c].isSet) continue;
+
+                    const cellDen = gridConfig[r][c];
+                    if (cellDen === 'FREE') {
+                        return true; 
+                    }
+                    
+                    if (typeof cellDen === 'number') {
+                         if ((targetSimpleNum * cellDen) % targetSimpleDen === 0) {
+                            return true;
+                         }
+                    }
+                }
+            }
+            return false;
+        }
+
+
+        function initializeFirebaseListener() {
+            if (!classRoomId) return;
+
+            const settingsPath = `classrooms/${classRoomId}/settings/hintsEnabled`;
+            database.ref(settingsPath).on('value', (snapshot) => {
+                hintsEnabled = snapshot.val();
+                if (hintsEnabled) {
+                    highlightPossibleCells();
+                } else {
+                    clearHighlights();
+                }
+            });
+
+            const fractionPath = `classrooms/${classRoomId}/fraction`;
+            database.ref(fractionPath).on('value', (snapshot) => {
                 const data = snapshot.val();
-                if (data) {
-                    console.log("接收到新分數:", data);
-                    targetFraction = { num: data.num, den: data.den };
+                if (data && (!targetFraction || data.timestamp !== targetFraction.timestamp)) {
+                    targetFraction = { num: data.num, den: data.den, timestamp: data.timestamp };
 
                     const display = document.createElement('div');
                     display.className = 'fraction-input-display';
-                    display.innerHTML = `<span>${data.num}</span><span class="denominator">${data.den}</span>`;
+                    if (data.num === data.den) {
+                        display.innerHTML = `<span>1 (任意)</span>`;
+                    } else {
+                        display.innerHTML = `<span>${data.num}</span><span class="denominator">${data.den}</span>`;
+                    }
                     targetFractionDisplay.innerHTML = '';
                     targetFractionDisplay.appendChild(display);
                     
@@ -538,14 +582,19 @@
                         targetFractionDisplay.classList.remove('new-fraction-animation');
                     }, { once: true });
 
-                    highlightPossibleCells();
-                    // v5.0.0: 收到新題目，更新狀態為「輸入中」
-                    updateStatus('輸入中');
+                    if (checkForValidMoves()) {
+                         updateStatus('輸入中');
+                    } else {
+                         updateStatus('無分數可輸入');
+                    }
+                    
+                    if(hintsEnabled) {
+                        highlightPossibleCells();
+                    }
                 }
             });
         }
 
-        // v5.0.0: 進入遊戲按鈕的事件監聽 (已修改)
         joinGameBtn.addEventListener('click', () => {
             const roomId = roomIdInput.value.trim();
             const sName = studentNameInput.value.trim();
@@ -557,10 +606,8 @@
 
             classRoomId = roomId;
             studentName = sName;
-            // 將姓名中的 Firebase 非法字元替換掉，確保路徑正確
             studentFirebaseKey = sName.replace(/[.#$[\]]/g, '_');
 
-            // 更新畫面
             studentInfoDisplay.textContent = `教室: ${classRoomId} / ${studentName}`;
             roomEntryContainer.style.display = 'none';
             mainGameContent.style.display = 'block';
@@ -568,7 +615,6 @@
             initializeGrid();
             initializeFirebaseListener();
             
-            // v5.0.0: 進入教室後，立即回報「準備完成」狀態
             updateStatus('準備完成');
         });
     </script>
